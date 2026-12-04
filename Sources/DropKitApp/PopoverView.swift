@@ -17,6 +17,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            UpdateBannerView(isTurkish: L10n.isTurkish(lang))
             Divider()
 
             Group {
@@ -388,7 +389,7 @@ struct PopoverView: View {
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 40))
                 .foregroundColor(.accentColor)
-            Text("DropKit v1.0.0")
+            Text("DropKit v\(UpdateManager.shared.currentVersion)")
                 .font(.system(size: 16, weight: .bold))
             Text(L10n.t(
                 "Hafif, %100 yerel dosya rafı ve görsel/PDF/video dönüştürücü.\nApple ImageIO, PDFKit ve AVFoundation ile sıfır dış bağımlılık.",
@@ -405,6 +406,8 @@ struct PopoverView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(Color.secondary.opacity(0.12), in: Capsule())
+
+            UpdateCheckButton(isTurkish: L10n.isTurkish(lang))
 
             Text("MIT License • Tugay Oktay Okay")
                 .font(.system(size: 11))
