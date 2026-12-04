@@ -33,6 +33,8 @@ struct PopoverView: View {
             footer
         }
         .frame(width: 400, height: 500)
+        .background(.thickMaterial)
+        .scrollIndicators(.hidden)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers: providers)
         }
@@ -41,12 +43,15 @@ struct PopoverView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: "tray.and.arrow.down.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.accentColor)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Text("DropKit")
                 .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
 
-            Spacer()
+            Spacer(minLength: 6)
 
             Picker("", selection: $selectedTab) {
                 Text(L10n.t("Raf", "Shelf", lang: lang)).tag(Tab.shelf)
@@ -54,10 +59,10 @@ struct PopoverView: View {
                 Text(L10n.t("Hakkında", "About", lang: lang)).tag(Tab.about)
             }
             .pickerStyle(.segmented)
-            .frame(width: 215)
+            .frame(maxWidth: 215)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private var shelfTab: some View {
@@ -101,10 +106,17 @@ struct PopoverView: View {
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
-                        Button(L10n.t("Seç", "Browse", lang: lang)) {
+                        Button {
                             state.pickFiles()
+                        } label: {
+                            Text(L10n.t("Seç", "Browse", lang: lang))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 12)
                 }
@@ -114,11 +126,11 @@ struct PopoverView: View {
             .padding(.top, 10)
             .animation(.spring(response: 0.25, dampingFraction: 0.76), value: isDropTargeted)
 
-            // Action Bar (dynamic based on shelf items)
+            // Action Bar (responsive grid, never clips)
             if !state.items.isEmpty {
                 VStack(spacing: 6) {
                     if !state.imageItems.isEmpty {
-                        HStack(spacing: 6) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             actionBtn("→ JPG", icon: "photo", color: .blue) { state.convertImages(to: .jpg) }
                             actionBtn("→ PNG", icon: "photo.fill", color: .teal) { state.convertImages(to: .png) }
                             actionBtn("→ HEIC", icon: "sparkles", color: .purple) { state.convertImages(to: .heic) }
@@ -126,15 +138,17 @@ struct PopoverView: View {
                         }
                     }
 
-                    HStack(spacing: 6) {
-                        if state.pdfItems.count >= 2 {
-                            actionBtn(L10n.t("PDF Birleştir (\(state.pdfItems.count))", "Merge PDFs (\(state.pdfItems.count))", lang: lang), icon: "doc.on.doc.fill", color: .red) {
-                                state.mergePDFs()
+                    if state.pdfItems.count >= 2 || !state.videoItems.isEmpty {
+                        HStack(spacing: 6) {
+                            if state.pdfItems.count >= 2 {
+                                actionBtn(L10n.t("PDF Birleştir (\(state.pdfItems.count))", "Merge PDFs (\(state.pdfItems.count))", lang: lang), icon: "doc.on.doc.fill", color: .red) {
+                                    state.mergePDFs()
+                                }
                             }
-                        }
-                        if !state.videoItems.isEmpty {
-                            actionBtn(L10n.t("Video Sıkıştır 720p", "Compress Video 720p", lang: lang), icon: "film", color: .indigo) {
-                                state.compressVideos()
+                            if !state.videoItems.isEmpty {
+                                actionBtn(L10n.t("Video Sıkıştır 720p", "Compress Video 720p", lang: lang), icon: "film", color: .indigo) {
+                                    state.compressVideos()
+                                }
                             }
                         }
                     }
@@ -202,14 +216,19 @@ struct PopoverView: View {
                         HStack {
                             Text(L10n.t("Son Çıktılar", "Recent Outputs", lang: lang))
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.primary.opacity(0.7))
                             Spacer()
-                            Button(L10n.t("Klasörü Aç", "Open Folder", lang: lang)) {
+                            Button {
                                 state.openOutputFolder()
+                            } label: {
+                                Text(L10n.t("Klasörü Aç", "Open Folder", lang: lang))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(.primary.opacity(0.88))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2.5)
+                                    .background(Color.primary.opacity(0.09), in: Capsule())
                             }
                             .buttonStyle(.plain)
-                            .font(.system(size: 11))
-                            .foregroundColor(.accentColor)
                         }
                         .padding(.horizontal, 14)
                         .padding(.top, 6)
@@ -228,13 +247,16 @@ struct PopoverView: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 10, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
-            .foregroundColor(.white)
-            .padding(.horizontal, 8)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .background(color, in: RoundedRectangle(cornerRadius: 7))
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
     }
