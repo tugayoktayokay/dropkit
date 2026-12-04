@@ -119,7 +119,7 @@ struct PopoverView: View {
                         Text(L10n.t("Bırak — Rafa Ekle", "Release to Drop on Shelf", lang: lang))
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundColor(.primary)
-                        Text(L10n.t("HEIC/PNG/JPG • PDF • MP4/MOV", "HEIC/PNG/JPG • PDF • MP4/MOV", lang: lang))
+                        Text(L10n.t("Görsel • PDF • Word • Video • ZIP", "Image • PDF • Word • Video • ZIP", lang: lang))
                             .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                     }
@@ -132,7 +132,7 @@ struct PopoverView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.t("Dosyaları buraya sürükle", "Drop files here", lang: lang))
                                 .font(.system(size: 12, weight: .semibold))
-                            Text(L10n.t("HEIC/PNG/JPG • PDF • MP4/MOV", "HEIC/PNG/JPG • PDF • MP4/MOV", lang: lang))
+                            Text(L10n.t("Görsel • PDF • Word • Video • ZIP", "Image • PDF • Word • Video • ZIP", lang: lang))
                                 .font(.system(size: 10))
                                 .foregroundColor(.secondary)
                         }
@@ -165,23 +165,59 @@ struct PopoverView: View {
                             actionBtn("→ JPG", icon: "photo", color: .blue) { state.convertImages(to: .jpg) }
                             actionBtn("→ PNG", icon: "photo.fill", color: .teal) { state.convertImages(to: .png) }
                             actionBtn("→ HEIC", icon: "sparkles", color: .purple) { state.convertImages(to: .heic) }
-                            actionBtn(L10n.t("→ PDF", "→ PDF", lang: lang), icon: "doc.richtext", color: .orange) { state.imagesToPDF() }
+                            actionBtn("→ PDF", icon: "doc.richtext", color: .orange) { state.imagesToPDF() }
                         }
                     }
 
-                    if state.pdfItems.count >= 2 || !state.videoItems.isEmpty {
+                    if !state.pdfItems.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                            actionBtn("→ PNG", icon: "photo.fill", color: .teal) { state.pdfToImages(format: .png) }
+                            actionBtn("→ JPG", icon: "photo", color: .blue) { state.pdfToImages(format: .jpg) }
+                            actionBtn("→ Word", icon: "doc.text.fill", color: .indigo) { state.pdfToWord() }
+                            actionBtn("→ TXT", icon: "text.alignleft", color: .gray) { state.pdfToText() }
+                        }
+
                         HStack(spacing: 6) {
+                            actionBtn(L10n.t("Sıkıştır", "Compress", lang: lang), icon: "arrow.down.right.and.arrow.up.left", color: .orange) {
+                                state.compressPDFs()
+                            }
+                            actionBtn(L10n.t("Sayfaları Ayır", "Split Pages", lang: lang), icon: "scissors", color: .pink) {
+                                state.splitPDFs()
+                            }
                             if state.pdfItems.count >= 2 {
-                                actionBtn(L10n.t("PDF Birleştir (\(state.pdfItems.count))", "Merge PDFs (\(state.pdfItems.count))", lang: lang), icon: "doc.on.doc.fill", color: .red) {
+                                actionBtn(L10n.t("Birleştir (\(state.pdfItems.count))", "Merge (\(state.pdfItems.count))", lang: lang), icon: "doc.on.doc.fill", color: .red) {
                                     state.mergePDFs()
                                 }
                             }
-                            if !state.videoItems.isEmpty {
-                                actionBtn(L10n.t("Video Sıkıştır 720p", "Compress Video 720p", lang: lang), icon: "film", color: .indigo) {
-                                    state.compressVideos()
-                                }
+                        }
+                    }
+
+                    if !state.documentItems.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                            actionBtn("→ PDF", icon: "doc.richtext.fill", color: .red) { state.documentsToPDF() }
+                            actionBtn("→ DOCX", icon: "doc.text.fill", color: .blue) { state.convertDocuments(to: .docx) }
+                            actionBtn("→ TXT", icon: "text.alignleft", color: .gray) { state.convertDocuments(to: .txt) }
+                            actionBtn("→ HTML", icon: "chevron.left.forwardslash.chevron.right", color: .orange) { state.convertDocuments(to: .html) }
+                        }
+                    }
+
+                    if !state.videoItems.isEmpty {
+                        HStack(spacing: 6) {
+                            actionBtn(L10n.t("720p MP4 Sıkıştır", "Compress 720p MP4", lang: lang), icon: "film", color: .indigo) {
+                                state.compressVideos()
+                            }
+                            actionBtn(L10n.t("→ M4A Ses", "→ M4A Audio", lang: lang), icon: "waveform", color: .purple) {
+                                state.extractAudioFromVideos()
                             }
                         }
+                    }
+
+                    actionBtn(
+                        L10n.t("→ ZIP Arşivle (\(state.items.count) dosya)", "→ Archive as ZIP (\(state.items.count))", lang: lang),
+                        icon: "archivebox.fill",
+                        color: .mint
+                    ) {
+                        state.zipShelfFiles()
                     }
                 }
                 .padding(.horizontal, 12)
@@ -383,7 +419,9 @@ struct PopoverView: View {
         switch kind {
         case .image: return "photo.fill"
         case .pdf: return "doc.richtext.fill"
+        case .document: return "doc.text.fill"
         case .video: return "film.fill"
+        case .audio: return "waveform"
         case .other: return "doc.fill"
         }
     }

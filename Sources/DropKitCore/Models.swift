@@ -19,7 +19,9 @@ public enum AppLanguage: String, Codable, CaseIterable, Identifiable {
 public enum ShelfItemKind: String, Codable, Equatable {
     case image
     case pdf
+    case document
     case video
+    case audio
     case other
 
     public static func detect(url: URL) -> ShelfItemKind {
@@ -29,12 +31,27 @@ public enum ShelfItemKind: String, Codable, Equatable {
             return .image
         case "pdf":
             return .pdf
+        case "docx", "doc", "rtf", "rtfd", "odt", "txt", "md", "html", "htm":
+            return .document
         case "mp4", "mov", "m4v":
             return .video
+        case "mp3", "m4a", "wav", "aiff", "flac", "aac", "caf":
+            return .audio
         default:
             return .other
         }
     }
+}
+
+public enum DocumentOutputFormat: String, Codable, CaseIterable, Identifiable {
+    case docx
+    case rtf
+    case txt
+    case html
+
+    public var id: String { rawValue }
+    public var fileExtension: String { rawValue }
+    public var label: String { rawValue.uppercased() }
 }
 
 public struct ShelfItem: Identifiable, Equatable {

@@ -46,7 +46,7 @@ private struct FloatingDropShelfView: View {
 
                 Text(model.fileCountHint > 1
                      ? L10n.t("\(model.fileCountHint) dosya hazır", "\(model.fileCountHint) files ready", lang: lang)
-                     : L10n.t("Görsel • PDF • Video dönüştür / birleştir", "Convert • Merge PDF • Compress Video", lang: lang))
+                     : L10n.t("Görsel • PDF • Word • Video • ZIP", "Image • PDF • Word • Video • ZIP", lang: lang))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }

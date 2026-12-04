@@ -98,4 +98,107 @@ final class DropKitCoreTests: XCTestCase {
         let merged = try MediaProcessor.mergePDFs(inputURLs: [pdf1.outputURL, pdf2.outputURL], outputDir: dir)
         XCTAssertEqual(PDFDocument(url: merged.outputURL)?.pageCount, 2)
     }
+
+    func testPDFToImagesPNGAndJPG() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let img1 = dir.appendingPathComponent("p1.png")
+        let img2 = dir.appendingPathComponent("p2.png")
+        try createSamplePNG(at: img1, width: 400, height: 300)
+        try createSamplePNG(at: img2, width: 400, height: 300)
+        let pdf = try MediaProcessor.imagesToPDF(inputURLs: [img1, img2], outputDir: dir)
+
+        let pngResults = try MediaProcessor.pdfToImages(inputURL: pdf.outputURL, format: .png, scale: 1.5, outputDir: dir)
+        XCTAssertEqual(pngResults.count, 2)
+        for res in pngResults {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: res.outputURL.path))
+            XCTAssertEqual(res.outputURL.pathExtension.lowercased(), "png")
+            XCTAssertGreaterThan(res.outputBytes, 0)
+        }
+
+        let jpgResults = try MediaProcessor.pdfToImages(inputURL: pdf.outputURL, format: .jpg, scale: 1.5, quality: 0.8, outputDir: dir)
+        XCTAssertEqual(jpgResults.count, 2)
+        XCTAssertEqual(jpgResults[0].outputURL.pathExtension.lowercased(), "jpg")
+    }
+
+    func testDocumentToPDFAndPDFToWordAndText() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Create a real DOCX via textutil from TXT
+        let txtURL = dir.appendingPathComponent("hello.txt")
+        try "DropKit Document Conversion Test\nMerhaba Dünya".write(to: txtURL, atomically: true, encoding: .utf8)
+
+        let docxRes = try MediaProcessor.convertDocument(inputURL: txtURL, format: .docx, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: docxRes.outputURL.path))
+        XCTAssertEqual(docxRes.outputURL.pathExtension.lowercased(), "docx")
+        XCTAssertGreaterThan(docxRes.outputBytes, 0)
+
+        // Word (DOCX) -> PDF
+        let pdfRes = try MediaProcessor.documentToPDF(inputURL: docxRes.outputURL, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pdfRes.outputURL.path))
+        XCTAssertEqual(pdfRes.outputURL.pathExtension.lowercased(), "pdf")
+        XCTAssertGreaterThanOrEqual(PDFDocument(url: pdfRes.outputURL)?.pageCount ?? 0, 1)
+
+        // PDF -> TXT
+        let extractedTxt = try MediaProcessor.pdfToText(inputURL: pdfRes.outputURL, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: extractedTxt.outputURL.path))
+        let content = try String(contentsOf: extractedTxt.outputURL, encoding: .utf8)
+        XCTAssertTrue(content.contains("DropKit"))
+
+        // PDF -> Word (DOCX)
+        let roundTripDocx = try MediaProcessor.pdfToWord(inputURL: pdfRes.outputURL, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: roundTripDocx.outputURL.path))
+        XCTAssertEqual(roundTripDocx.outputURL.pathExtension.lowercased(), "docx")
+        XCTAssertGreaterThan(roundTripDocx.outputBytes, 0)
+    }
+
+    func testCompressSplitPDFAndZip() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let img1 = dir.appendingPathComponent("s1.png")
+        let img2 = dir.appendingPathComponent("s2.png")
+        try createSamplePNG(at: img1, width: 600, height: 400)
+        try createSamplePNG(at: img2, width: 600, height: 400)
+        let pdf = try MediaProcessor.imagesToPDF(inputURLs: [img1, img2], outputDir: dir)
+
+        let compressed = try MediaProcessor.compressPDF(inputURL: pdf.outputURL, quality: 0.6, scale: 1.0, outputDir: dir)
+        XCTAssertEqual(PDFDocument(url: compressed.outputURL)?.pageCount, 2)
+
+        let split = try MediaProcessor.splitPDF(inputURL: pdf.outputURL, outputDir: dir)
+        XCTAssertEqual(split.count, 2)
+        for item in split {
+            XCTAssertEqual(PDFDocument(url: item.outputURL)?.pageCount, 1)
+        }
+
+        let zipped = try MediaProcessor.zipFiles(inputURLs: [img1, img2], outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: zipped.outputURL.path))
+        XCTAssertEqual(zipped.outputURL.pathExtension.lowercased(), "zip")
+        XCTAssertGreaterThan(zipped.outputBytes, 0)
+    }
+
+    func testMarkdownDocumentConversionAndRealPDFToWord() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let md = dir.appendingPathComponent("notes.md")
+        try "# DropKit Test\n\nMarkdown conversion check.".write(to: md, atomically: true, encoding: .utf8)
+
+        let docxRes = try MediaProcessor.convertDocument(inputURL: md, format: .docx, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: docxRes.outputURL.path))
+        XCTAssertGreaterThan(docxRes.outputBytes, 0)
+
+        let pdfRes = try MediaProcessor.documentToPDF(inputURL: docxRes.outputURL, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pdfRes.outputURL.path))
+        XCTAssertGreaterThan(pdfRes.outputBytes, 0)
+
+        let compRes = try MediaProcessor.compressPDF(inputURL: pdfRes.outputURL, outputDir: dir)
+        XCTAssertLessThanOrEqual(compRes.outputBytes, compRes.originalBytes)
+
+        let backToWord = try MediaProcessor.pdfToWord(inputURL: pdfRes.outputURL, outputDir: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backToWord.outputURL.path))
+        XCTAssertGreaterThan(backToWord.outputBytes, 0)
+    }
 }
