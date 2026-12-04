@@ -1,0 +1,438 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import DropKitCore
+
+struct PopoverView: View {
+    @ObservedObject var state: AppState
+    @State private var selectedTab: Tab = .shelf
+    @State private var isDropTargeted = false
+
+    enum Tab: Hashable {
+        case shelf, settings, about
+    }
+
+    private var lang: AppLanguage { state.settings.language }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+
+            Group {
+                switch selectedTab {
+                case .shelf: shelfTab
+                case .settings: settingsTab
+                case .about: aboutTab
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+            footer
+        }
+        .frame(width: 400, height: 500)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleDrop(providers: providers)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.accentColor)
+            Text("DropKit")
+                .font(.system(size: 14, weight: .semibold))
+
+            Spacer()
+
+            Picker("", selection: $selectedTab) {
+                Text(L10n.t("Raf", "Shelf", lang: lang)).tag(Tab.shelf)
+                Text(L10n.t("Ayarlar", "Settings", lang: lang)).tag(Tab.settings)
+                Text(L10n.t("Hakkında", "About", lang: lang)).tag(Tab.about)
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 215)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+    }
+
+    private var shelfTab: some View {
+        VStack(spacing: 10) {
+            // Drop Zone
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(
+                        isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.35),
+                        style: StrokeStyle(lineWidth: isDropTargeted ? 2 : 1.2, dash: [5, 4])
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(isDropTargeted ? Color.accentColor.opacity(0.1) : Color.secondary.opacity(0.05))
+                    )
+
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.doc.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(isDropTargeted ? .accentColor : .secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("Dosyaları buraya sürükle", "Drop files here", lang: lang))
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(L10n.t("HEIC/PNG/JPG • PDF • MP4/MOV", "HEIC/PNG/JPG • PDF • MP4/MOV", lang: lang))
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button(L10n.t("Seç", "Browse", lang: lang)) {
+                        state.pickFiles()
+                    }
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 54)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+
+            // Action Bar (dynamic based on shelf items)
+            if !state.items.isEmpty {
+                VStack(spacing: 6) {
+                    if !state.imageItems.isEmpty {
+                        HStack(spacing: 6) {
+                            actionBtn("→ JPG", icon: "photo", color: .blue) { state.convertImages(to: .jpg) }
+                            actionBtn("→ PNG", icon: "photo.fill", color: .teal) { state.convertImages(to: .png) }
+                            actionBtn("→ HEIC", icon: "sparkles", color: .purple) { state.convertImages(to: .heic) }
+                            actionBtn(L10n.t("→ PDF", "→ PDF", lang: lang), icon: "doc.richtext", color: .orange) { state.imagesToPDF() }
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        if state.pdfItems.count >= 2 {
+                            actionBtn(L10n.t("PDF Birleştir (\(state.pdfItems.count))", "Merge PDFs (\(state.pdfItems.count))", lang: lang), icon: "doc.on.doc.fill", color: .red) {
+                                state.mergePDFs()
+                            }
+                        }
+                        if !state.videoItems.isEmpty {
+                            actionBtn(L10n.t("Video Sıkıştır 720p", "Compress Video 720p", lang: lang), icon: "film", color: .indigo) {
+                                state.compressVideos()
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .disabled(state.isProcessing)
+            }
+
+            // Status / Error Banner
+            if state.isProcessing {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(state.statusMessage ?? L10n.t("İşleniyor...", "Processing...", lang: lang))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+            } else if let err = state.errorMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.red)
+                    Text(err).font(.system(size: 11)).foregroundColor(.red).lineLimit(2)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+            } else if let msg = state.statusMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                    Text(msg).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    Spacer()
+                    if let last = state.recentResults.first {
+                        Button(L10n.t("Göster", "Reveal", lang: lang)) {
+                            state.revealInFinder(last.outputURL)
+                        }
+                        .controlSize(.mini)
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+
+            // Shelf Items List
+            ScrollView {
+                VStack(spacing: 6) {
+                    if !state.items.isEmpty {
+                        HStack {
+                            Text(L10n.t("Raftaki Dosyalar (\(state.items.count))", "Shelf Files (\(state.items.count))", lang: lang))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(L10n.t("Temizle", "Clear", lang: lang)) {
+                                state.clearShelf()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11))
+                            .foregroundColor(.red.opacity(0.85))
+                        }
+                        .padding(.horizontal, 14)
+
+                        ForEach(state.items) { item in
+                            shelfRow(item)
+                        }
+                    }
+
+                    if !state.recentResults.isEmpty {
+                        HStack {
+                            Text(L10n.t("Son Çıktılar", "Recent Outputs", lang: lang))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(L10n.t("Klasörü Aç", "Open Folder", lang: lang)) {
+                                state.openOutputFolder()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11))
+                            .foregroundColor(.accentColor)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 6)
+
+                        ForEach(state.recentResults.prefix(6)) { res in
+                            resultRow(res)
+                        }
+                    }
+                }
+                .padding(.bottom, 10)
+            }
+        }
+    }
+
+    private func actionBtn(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10, weight: .semibold))
+                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .background(color, in: RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func shelfRow(_ item: ShelfItem) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: iconForKind(item.kind))
+                .font(.system(size: 13))
+                .foregroundColor(.accentColor)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Text(item.formattedSize)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                state.copyFileToPasteboard(item.url)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            .help(L10n.t("Dosyayı Kopyala", "Copy File", lang: lang))
+
+            Button {
+                state.removeItem(item)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .onDrag {
+            NSItemProvider(object: item.url as NSURL)
+        }
+    }
+
+    private func resultRow(_ res: ConversionResult) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .foregroundColor(.green)
+                .font(.system(size: 12))
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(res.outputURL.lastPathComponent)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+                Text("\(ByteCountFormatter.string(fromByteCount: res.originalBytes, countStyle: .file)) → \(ByteCountFormatter.string(fromByteCount: res.outputBytes, countStyle: .file)) (\(res.savedPercent >= 0 ? "-\(res.savedPercent)%" : "+\(-res.savedPercent)%"))")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer()
+
+            Button {
+                state.copyFileToPasteboard(res.outputURL)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                state.revealInFinder(res.outputURL)
+            } label: {
+                Image(systemName: "folder")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .onDrag {
+            NSItemProvider(object: res.outputURL as NSURL)
+        }
+    }
+
+    private func iconForKind(_ kind: ShelfItemKind) -> String {
+        switch kind {
+        case .image: return "photo.fill"
+        case .pdf: return "doc.richtext.fill"
+        case .video: return "film.fill"
+        case .other: return "doc.fill"
+        }
+    }
+
+    private var settingsTab: some View {
+        Form {
+            Section(L10n.t("Görsel Dönüştürme", "Image Conversion", lang: lang)) {
+                HStack {
+                    Text(L10n.t("JPG/HEIC Kalitesi", "JPG/HEIC Quality", lang: lang))
+                    Spacer()
+                    Text("\(Int(state.settings.jpegQuality * 100))%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+                Slider(value: $state.settings.jpegQuality, in: 0.4...1.0, step: 0.05)
+
+                Picker(L10n.t("Maks. Boyut", "Max Dimension", lang: lang), selection: $state.settings.maxImageDimension) {
+                    Text(L10n.t("Orijinal", "Original", lang: lang)).tag(0)
+                    Text("1280 px").tag(1280)
+                    Text("1920 px (Full HD)").tag(1920)
+                    Text("2560 px (2K)").tag(2560)
+                    Text("3840 px (4K)").tag(3840)
+                }
+
+                Toggle(L10n.t("EXIF / GPS verisini temizle", "Strip EXIF / GPS metadata", lang: lang), isOn: $state.settings.stripEXIF)
+            }
+
+            Section(L10n.t("Genel", "General", lang: lang)) {
+                Picker(L10n.t("Dil", "Language", lang: lang), selection: $state.settings.language) {
+                    ForEach(AppLanguage.allCases) { l in
+                        Text(l.displayName).tag(l)
+                    }
+                }
+
+                Toggle(L10n.t("Oturum açılışında başlat", "Launch at login", lang: lang), isOn: Binding(
+                    get: { state.launchAtLogin },
+                    set: { state.setLaunchAtLogin($0) }
+                ))
+
+                HStack {
+                    Text(L10n.t("Çıktı Klasörü", "Output Folder", lang: lang))
+                    Spacer()
+                    Button(L10n.t("Finder'da Aç", "Open in Finder", lang: lang)) {
+                        state.openOutputFolder()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var aboutTab: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 40))
+                .foregroundColor(.accentColor)
+            Text("DropKit v1.0.0")
+                .font(.system(size: 16, weight: .bold))
+            Text(L10n.t(
+                "Hafif, %100 yerel dosya rafı ve görsel/PDF/video dönüştürücü.\nApple ImageIO, PDFKit ve AVFoundation ile sıfır dış bağımlılık.",
+                "Lightweight, 100% local file shelf & image/PDF/video converter.\nZero external dependencies using Apple ImageIO, PDFKit & AVFoundation.",
+                lang: lang
+            ))
+            .font(.system(size: 12))
+            .multilineTextAlignment(.center)
+            .foregroundColor(.secondary)
+            .padding(.horizontal, 24)
+
+            Text("⌥⇧D — \(L10n.t("Rafı Aç / Kapat", "Toggle Shelf", lang: lang))")
+                .font(.system(size: 11, design: .monospaced))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.secondary.opacity(0.12), in: Capsule())
+
+            Text("MIT License • Tugay Oktay Okay")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+            Spacer()
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("⌥⇧D")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(.secondary)
+            Spacer()
+            Button(L10n.t("Çıkış", "Quit", lang: lang)) {
+                NSApp.terminate(nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        var accepted = false
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                accepted = true
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                    var resolved: URL?
+                    if let data = item as? Data, let str = String(data: data, encoding: .utf8) {
+                        resolved = URL(string: str)
+                    } else if let url = item as? URL {
+                        resolved = url
+                    }
+                    if let url = resolved {
+                        DispatchQueue.main.async {
+                            state.addURLs([url])
+                        }
+                    }
+                }
+            }
+        }
+        return accepted
+    }
+}
