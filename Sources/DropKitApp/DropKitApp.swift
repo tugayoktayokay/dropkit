@@ -14,8 +14,10 @@ struct DropKitMain {
     }
 }
 
-/// Overlay view on the status bar button so dragging files directly onto the menu bar icon adds them to the shelf.
+/// Overlay view on the status bar button so dragging files directly onto the menu bar icon expands the floating drop shelf.
 final class StatusItemDropView: NSView {
+    var onDragEntered: ((Int) -> Void)?
+    var onDragExited: (() -> Void)?
     var onDropURLs: (([URL]) -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -28,13 +30,20 @@ final class StatusItemDropView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let count = sender.draggingPasteboard.pasteboardItems?.count ?? 1
+        onDragEntered?(count)
         return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        onDragExited?()
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let pb = sender.draggingPasteboard
         guard let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else {
+            onDragExited?()
             return false
         }
         onDropURLs?(urls)
@@ -52,9 +61,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private let state = AppState()
+    private let floatingDrop = FloatingDropPanelController()
     private var eventMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        floatingDrop.onDropURLs = { [weak self] urls in
+            Task { @MainActor in
+                self?.state.addURLs(urls)
+                self?.showPopover()
+            }
+        }
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "tray.and.arrow.down.fill", accessibilityDescription: "DropKit")
@@ -63,8 +80,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             let dropOverlay = StatusItemDropView(frame: button.bounds)
             dropOverlay.autoresizingMask = [.width, .height]
+            dropOverlay.onDragEntered = { [weak self] count in
+                Task { @MainActor in
+                    guard let self, !self.popover.isShown else { return }
+                    self.floatingDrop.showNear(
+                        statusButton: button,
+                        lang: self.state.settings.language,
+                        fileCount: count
+                    )
+                }
+            }
+            dropOverlay.onDragExited = { [weak self] in
+                Task { @MainActor in
+                    self?.floatingDrop.shrinkAndScheduleHide(delay: 0.65)
+                }
+            }
             dropOverlay.onDropURLs = { [weak self] urls in
                 Task { @MainActor in
+                    self?.floatingDrop.hideImmediately()
                     self?.state.addURLs(urls)
                     self?.showPopover()
                 }

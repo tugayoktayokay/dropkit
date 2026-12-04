@@ -61,40 +61,57 @@ struct PopoverView: View {
 
     private var shelfTab: some View {
         VStack(spacing: 10) {
-            // Drop Zone
+            // Drop Zone (expands smoothly when dragging files over DropKit)
             ZStack {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: isDropTargeted ? 14 : 10, style: .continuous)
                     .strokeBorder(
                         isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.35),
-                        style: StrokeStyle(lineWidth: isDropTargeted ? 2 : 1.2, dash: [5, 4])
+                        style: StrokeStyle(lineWidth: isDropTargeted ? 2.5 : 1.2, dash: [6, 4])
                     )
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(isDropTargeted ? Color.accentColor.opacity(0.1) : Color.secondary.opacity(0.05))
+                        RoundedRectangle(cornerRadius: isDropTargeted ? 14 : 10, style: .continuous)
+                            .fill(isDropTargeted ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.05))
                     )
 
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.doc.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(isDropTargeted ? .accentColor : .secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.t("Dosyaları buraya sürükle", "Drop files here", lang: lang))
-                            .font(.system(size: 12, weight: .semibold))
+                if isDropTargeted {
+                    VStack(spacing: 8) {
+                        Image(systemName: "tray.and.arrow.down.fill")
+                            .font(.system(size: 32, weight: .semibold))
+                            .foregroundColor(.accentColor)
+                            .scaleEffect(1.08)
+                        Text(L10n.t("Bırak — Rafa Ekle", "Release to Drop on Shelf", lang: lang))
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.primary)
                         Text(L10n.t("HEIC/PNG/JPG • PDF • MP4/MOV", "HEIC/PNG/JPG • PDF • MP4/MOV", lang: lang))
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .foregroundColor(.secondary)
                     }
-                    Spacer()
-                    Button(L10n.t("Seç", "Browse", lang: lang)) {
-                        state.pickFiles()
+                    .padding(12)
+                } else {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.down.doc.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.t("Dosyaları buraya sürükle", "Drop files here", lang: lang))
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(L10n.t("HEIC/PNG/JPG • PDF • MP4/MOV", "HEIC/PNG/JPG • PDF • MP4/MOV", lang: lang))
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button(L10n.t("Seç", "Browse", lang: lang)) {
+                            state.pickFiles()
+                        }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
+                    .padding(.horizontal, 12)
                 }
-                .padding(.horizontal, 12)
             }
-            .frame(height: 54)
-            .padding(.horizontal, 12)
+            .frame(height: isDropTargeted ? 128 : 54)
+            .padding(.horizontal, isDropTargeted ? 8 : 12)
             .padding(.top, 10)
+            .animation(.spring(response: 0.25, dampingFraction: 0.76), value: isDropTargeted)
 
             // Action Bar (dynamic based on shelf items)
             if !state.items.isEmpty {
