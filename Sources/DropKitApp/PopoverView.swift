@@ -41,28 +41,59 @@ struct PopoverView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "tray.and.arrow.down.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            Text("DropKit")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.primary)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "tray.and.arrow.down.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                Text("DropKit")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
 
-            Spacer(minLength: 6)
+                Spacer()
 
-            Picker("", selection: $selectedTab) {
-                Text(L10n.t("Raf", "Shelf", lang: lang)).tag(Tab.shelf)
-                Text(L10n.t("Ayarlar", "Settings", lang: lang)).tag(Tab.settings)
-                Text(L10n.t("Hakkında", "About", lang: lang)).tag(Tab.about)
+                if !state.items.isEmpty {
+                    Text("\(state.items.count)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.gradient, in: Capsule())
+                }
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 215)
+
+            HStack(spacing: 6) {
+                tabPill(.shelf, icon: "tray.full", title: L10n.t("Raf", "Shelf", lang: lang))
+                tabPill(.settings, icon: "slider.horizontal.3", title: L10n.t("Ayarlar", "Settings", lang: lang))
+                tabPill(.about, icon: "info.circle", title: L10n.t("Hakkında", "About", lang: lang))
+            }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func tabPill(_ target: Tab, icon: String, title: String) -> some View {
+        let active = selectedTab == target
+        return Button {
+            selectedTab = target
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: active ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .background(active ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.primary.opacity(0.06)))
+            .foregroundStyle(active ? Color.white : Color.primary.opacity(0.82))
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var shelfTab: some View {
